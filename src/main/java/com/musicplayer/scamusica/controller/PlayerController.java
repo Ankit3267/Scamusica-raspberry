@@ -2,6 +2,7 @@ package com.musicplayer.scamusica.controller;
 
 import com.musicplayer.scamusica.manager.LanguageManager;
 import com.musicplayer.scamusica.model.Ad;
+import com.musicplayer.scamusica.model.CrossfadeSettings;
 import com.musicplayer.scamusica.model.PlaylistTrack;
 import com.musicplayer.scamusica.service.*;
 import com.musicplayer.scamusica.ui.*;
@@ -54,6 +55,9 @@ public class PlayerController extends Application {
     private Label globalRightTime;
 
     private volatile CvlcAudioPlayer audioPlayer;
+    private volatile CrossfadeEngine crossfadeEngine;
+    private volatile CrossfadeSettings currentCrossfadeSettings;
+    private volatile boolean crossfadeJustCompleted = false; // stale onFinished guard
     private boolean vlcHandlersAttached = false;
     private boolean userPaused = false;
 
@@ -276,7 +280,9 @@ public class PlayerController extends Application {
         AppLogger.init();
         AppLogger.log("[APP] Player starting...");
 
-        audioPlayer = new CvlcAudioPlayer();
+        crossfadeEngine = new CrossfadeEngine();
+        audioPlayer     = crossfadeEngine.getActivePlayer();
+        setupCrossfadeListener();
 
         Button headphonesButton = sidebarUtil.createIconButton("fas-headphones");
         List<Button> sidebarButtons = Arrays.asList(headphonesButton);
@@ -558,6 +564,9 @@ public class PlayerController extends Application {
             double savedVolume = prefs.getDouble(PREF_VOLUME, 70.0);
             volumeSlider.setValue(savedVolume);
             audioPlayer.setVolume((int) savedVolume);
+            if (crossfadeEngine != null) {
+                crossfadeEngine.setTargetVolume((int) savedVolume);
+            }
 
             volumeSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
                 if (adPlayer != null && adPlayer.isPlayingAd()) {
@@ -566,6 +575,9 @@ public class PlayerController extends Application {
                 }
                 prefs.putDouble(PREF_VOLUME, newVal.doubleValue());
                 audioPlayer.setVolume(newVal.intValue());
+                if (crossfadeEngine != null) {
+                    crossfadeEngine.setTargetVolume(newVal.intValue());
+                }
             });
 
             progressSlider.setOnMouseReleased(e -> {
@@ -691,6 +703,21 @@ public class PlayerController extends Application {
             } catch (Exception e) {
                 AppLogger.log("[PlayerController] Failed to fetch initial volume settings: " + e.getMessage());
             }
+
+            try {
+                currentCrossfadeSettings = apiService.fetchCrossfadeSettings();
+                if (currentCrossfadeSettings != null && crossfadeEngine != null) {
+                    crossfadeEngine.setCrossfadeEnabled(currentCrossfadeSettings.isCrossfadeEnabled());
+                    crossfadeEngine.setCrossfadeDuration(currentCrossfadeSettings.getCrossfadeDuration());
+                    AppLogger.log("[PlayerController] Crossfade init: " + currentCrossfadeSettings);
+                } else if (crossfadeEngine != null) {
+                    crossfadeEngine.setCrossfadeEnabled(false);
+                    crossfadeEngine.setCrossfadeDuration(
+                            CrossfadeSettings.DEFAULT_DURATION);
+                }
+            } catch (Exception e) {
+                AppLogger.log("[PlayerController] Failed to init crossfade settings: " + e.getMessage());
+            }
         });
 
         Runnable volumeTask = () -> {
@@ -781,6 +808,9 @@ public class PlayerController extends Application {
                         prefs.putDouble(PREF_VOLUME, newMusicVolume);
                         if (audioPlayer != null) {
                             audioPlayer.setVolume(newMusicVolume);
+                        }
+                        if (crossfadeEngine != null) {
+                            crossfadeEngine.setTargetVolume(newMusicVolume);
                         }
                         if (globalBottomBar != null) {
                             Slider volumeSlider = controlsUtil.getVolumeSlider(globalBottomBar);
@@ -996,6 +1026,21 @@ public class PlayerController extends Application {
                 }
             } catch (Exception e) {
                 AppLogger.log("[SYNC] Volume settings sync failed: " + e.getMessage());
+            }
+
+            // ✅ Crossfade settings sync
+            try {
+                CrossfadeSettings newCS = apiService.fetchCrossfadeSettings();
+                if (newCS != null) {
+                    currentCrossfadeSettings = newCS;
+                    if (crossfadeEngine != null) {
+                        crossfadeEngine.setCrossfadeEnabled(newCS.isCrossfadeEnabled());
+                        crossfadeEngine.setCrossfadeDuration(newCS.getCrossfadeDuration());
+                        AppLogger.log("[SYNC] Crossfade updated: " + newCS);
+                    }
+                }
+            } catch (Exception e) {
+                AppLogger.log("[SYNC] Crossfade sync failed: " + e.getMessage());
             }
 
             // ============================================
@@ -1215,6 +1260,10 @@ public class PlayerController extends Application {
         adPlayer = new AdPlayer(audioPlayer, new AdPlayer.AdPlaybackListener() {
             @Override
             public void onAdPlaybackStarted(Ad ad, com.musicplayer.scamusica.model.AdAudio adAudio) {
+                if (crossfadeEngine != null) {
+                    crossfadeEngine.cancelCrossfade(true);
+                    AppLogger.log("[ADS] Crossfade cancelled for ad playback");
+                }
 
                 AppLogger.log("[AdPlayer] Ad started: "
                         + ad.getCampaignName());
@@ -1259,6 +1308,8 @@ public class PlayerController extends Application {
 
                 AppLogger.log("[AdPlayer] Ad finished: "
                         + ad.getCampaignName());
+
+                prepareNextTrackForCrossfade();
 
                 Platform.runLater(() -> {
                     try {
@@ -1335,6 +1386,10 @@ public class PlayerController extends Application {
                                             });
 
                                             audioPlayer.play(tempFile.getAbsolutePath(), savedTime);
+                                            if (crossfadeEngine != null) {
+                                                crossfadeEngine.setActiveTempFile(tempFile);
+                                            }
+                                            prepareNextTrackForCrossfade();
                                             audioPlayer.setVolume(0);
 
                                             schedular.schedule(() -> {
@@ -1405,6 +1460,10 @@ public class PlayerController extends Application {
                                 });
 
                                 audioPlayer.play(encodeMediaUrl(track.getUrl()), savedTime);
+                                if (crossfadeEngine != null) {
+                                    crossfadeEngine.setActiveTempFile(null);
+                                }
+                                prepareNextTrackForCrossfade();
                                 audioPlayer.setVolume(0);
 
                                 schedular.schedule(() -> {
@@ -2241,6 +2300,11 @@ public class PlayerController extends Application {
                                 audioPlayer.play(tempFile.getAbsolutePath());
                             }
 
+                            if (crossfadeEngine != null) {
+                                crossfadeEngine.setActiveTempFile(tempFile);
+                            }
+                            prepareNextTrackForCrossfade();
+
                             if (!vlcHandlersAttached) {
 
                                 attachVlcHandlers(
@@ -2267,6 +2331,10 @@ public class PlayerController extends Application {
                             Platform.runLater(() -> {
                                 AppLogger.log("[PLAYER] Falling back to stream: " + fallbackUrl);
                                 audioPlayer.play(fallbackUrl);
+                                if (crossfadeEngine != null) {
+                                    crossfadeEngine.setActiveTempFile(null);
+                                }
+                                prepareNextTrackForCrossfade();
                                 if (!vlcHandlersAttached) {
                                     attachVlcHandlers(albumHeading, titleLabel, progressSlider,
                                             leftTime, rightTime, controlsWrapper, bottomBar, downloadLabel, autoPlay);
@@ -2316,6 +2384,11 @@ public class PlayerController extends Application {
         } else {
             audioPlayer.play(safeUrl);
         }
+
+        if (crossfadeEngine != null) {
+            crossfadeEngine.setActiveTempFile(null);
+        }
+        prepareNextTrackForCrossfade();
 
         if (!vlcHandlersAttached) {
 
@@ -2392,6 +2465,11 @@ public class PlayerController extends Application {
                         rightTime.setText("-" + formatTime((durationMs - newTimeMs) / 1000));
                     }
                 });
+
+                // Crossfade trigger (only during regular song playback, never during ads)
+                if (crossfadeEngine != null && (adPlayer == null || !adPlayer.isPlayingAd())) {
+                    crossfadeEngine.checkAndTriggerCrossfade(newTimeMs, durationMs);
+                }
             }
 
             @Override
@@ -2415,6 +2493,18 @@ public class PlayerController extends Application {
 
             @Override
             public void onFinished() {
+                // GUARD 1: Crossfade is handling this transition — ignore
+                if (crossfadeEngine != null && crossfadeEngine.isCrossfading()) {
+                    AppLogger.log("[PLAYER] onFinished during crossfade — skipping");
+                    return;
+                }
+
+                // GUARD 2: Stale onFinished from the outgoing player after swap
+                if (crossfadeJustCompleted) {
+                    crossfadeJustCompleted = false;
+                    AppLogger.log("[PLAYER] Stale onFinished after crossfade swap — skipping");
+                    return;
+                }
 
                 if (adPlayer != null && adPlayer.isPlayingAd()) {
                     AppLogger.log("[PLAYER] Media finished but ad is active, ignoring");
@@ -2457,6 +2547,139 @@ public class PlayerController extends Application {
         audioPlayer.setEventListener(currentVlcListener);
     }
 
+    private void setupCrossfadeListener() {
+        if (crossfadeEngine == null) return;
+        crossfadeEngine.setListener(new CrossfadeEngine.CrossfadeListener() {
+
+            @Override
+            public void onCrossfadeStarted(PlaylistTrack incomingTrack, File incomingTempFile) {
+                AppLogger.log("[CROSSFADE] Started → " + (incomingTrack != null ? incomingTrack.getTitle() : "?"));
+                try {
+                    synchronized (playQueue) {
+                        if (!playQueue.isEmpty()) {
+                            currentTrackIndex = (currentTrackIndex + 1) % playQueue.size();
+                            if (currentTrackIndex == 0) {
+                                AppLogger.log("[PlayerController] All tracks finished. Reordering sequence and looping...");
+                                reorderTracksBySequence(playQueue, currentDownloadSequence);
+                            }
+                        }
+                    }
+                    if (incomingTrack != null) {
+                        PlaybackHistoryLogger.logSong(incomingTrack);
+                        String folder = incomingTrack.getFolderTitle();
+                        if (folder != null && !folder.trim().isEmpty()) {
+                            globalAlbumHeading.textProperty().unbind();
+                            globalAlbumHeading.setText(folder);
+                        } else {
+                            globalAlbumHeading.textProperty().bind(
+                                    LanguageManager.createStringBinding("label.unknownFolder"));
+                        }
+                        globalTitleLabel.setText(incomingTrack.getTitle());
+                        if (albumImageView != null) {
+                            String imgUrl = incomingTrack.getAlbumImageUrl();
+                            if (imgUrl != null && !imgUrl.isEmpty() && !imgUrl.equals(currentAlbumImgUrl)) {
+                                currentAlbumImgUrl = imgUrl;
+                                setDefaultAlbumImage();
+                                asyncExecutor.submit(() -> {
+                                    try {
+                                        javafx.scene.image.Image img =
+                                                com.musicplayer.scamusica.util.ImageCache.getImage(imgUrl);
+                                        Platform.runLater(() ->
+                                            albumImageView.setImage(img != null ? img : defaultAlbumImage));
+                                    } catch (Exception ignored) {}
+                                });
+                            }
+                        }
+                        if (globalProgressSlider != null) globalProgressSlider.setValue(0);
+                    }
+                } catch (Exception ex) {
+                    AppLogger.log("[CROSSFADE] onCrossfadeStarted UI error: " + ex.getMessage());
+                }
+            }
+
+            @Override
+            public void onCrossfadeCompleted(CvlcAudioPlayer newActivePlayer,
+                                             PlaylistTrack completedTrack,
+                                             File outgoingTempFile) {
+                AppLogger.log("[CROSSFADE] Completed → " + (completedTrack != null ? completedTrack.getTitle() : "?"));
+
+                audioPlayer = newActivePlayer;              // ← update the main reference
+                crossfadeJustCompleted = true;              // ← guard stale onFinished
+
+                if (adPlayer != null)
+                    adPlayer.setAudioPlayer(audioPlayer);  // ← update AdPlayer ref
+
+                if (currentVlcListener != null)
+                    audioPlayer.setEventListener(currentVlcListener); // ← re-attach listener
+
+                synchronized (PlayerController.this) {
+                    currentTempFile = crossfadeEngine != null ? crossfadeEngine.getActiveTempFile() : null;
+                }
+
+                if (outgoingTempFile != null && outgoingTempFile.exists()) {
+                    try { outgoingTempFile.delete(); } catch (Exception ignored) {}
+                }
+
+                prepareNextTrackForCrossfade();
+            }
+
+            @Override
+            public void onCrossfadeFailed(Exception e) {
+                AppLogger.log("[CROSSFADE] Failed: " + e.getMessage());
+            }
+        });
+    }
+
+    private void prepareNextTrackForCrossfade() {
+        if (crossfadeEngine == null || !crossfadeEngine.isCrossfadeEnabled()) return;
+
+        asyncExecutor.submit(() -> {
+            try {
+                Thread.sleep(500); // Let currentTrackIndex settle
+
+                PlaylistTrack nextTrack;
+                synchronized (playQueue) {
+                    if (playQueue.isEmpty()) return;
+                    nextTrack = playQueue.get((currentTrackIndex + 1) % playQueue.size());
+                }
+                if (nextTrack == null) return;
+
+                if (crossfadeEngine.hasPreparedTrack()
+                        && crossfadeEngine.getPreparedTrack() != null
+                        && Objects.equals(crossfadeEngine.getPreparedTrack().getId(), nextTrack.getId())) {
+                    File prepTmp = crossfadeEngine.getPreparedTempFile();
+                    if (prepTmp == null || prepTmp.exists()) {
+                        return; // already prepared
+                    }
+                }
+
+                File   encFile    = new File(SONGS_DIR, "song-" + nextTrack.getId() + ".dat");
+                String mediaPath  = null;
+                File   tempFile   = null;
+
+                if (encFile.exists() && encFile.length() > 10_000) {
+                    try {
+                        tempFile  = decryptToTemp(encFile);
+                        mediaPath = tempFile.getAbsolutePath();
+                    } catch (Exception ex) {
+                        AppLogger.log("[CROSSFADE] Decrypt next failed: " + ex.getMessage());
+                    }
+                }
+                if (mediaPath == null && nextTrack.getUrl() != null && !nextTrack.getUrl().trim().isEmpty()) {
+                    String safeUrl = encodeMediaUrl(nextTrack.getUrl());
+                    if (!safeUrl.contains(".mp3")) safeUrl += "?ext=.mp3";
+                    mediaPath = safeUrl;
+                }
+                if (mediaPath != null) {
+                    crossfadeEngine.prepareNextTrack(nextTrack, mediaPath, tempFile);
+                    AppLogger.log("[CROSSFADE] Next prepared: " + nextTrack.getTitle());
+                }
+            } catch (Exception e) {
+                AppLogger.log("[CROSSFADE] prepareNextTrackForCrossfade error: " + e.getMessage());
+            }
+        });
+    }
+
     private void playNextTrack(Label albumHeading,
             Label titleLabel,
             Slider progressSlider,
@@ -2465,6 +2688,10 @@ public class PlayerController extends Application {
             HBox controlsWrapper,
             HBox bottomBar,
             Label downloadLabel) throws URISyntaxException {
+
+        if (crossfadeEngine != null) {
+            crossfadeEngine.cancelCrossfade(true);
+        }
 
         currentTrackIndex++;
         AppLogger.log("[PLAYER] Next track index: " + currentTrackIndex);
@@ -2536,6 +2763,9 @@ public class PlayerController extends Application {
             }
 
             if (audioPlayer.isPlaying()) {
+                if (crossfadeEngine != null && crossfadeEngine.isCrossfading()) {
+                    crossfadeEngine.cancelCrossfade(false);
+                }
                 audioPlayer.pause();
                 userPaused = true;
                 bigIcon.setIconLiteral("fas-play");
@@ -2575,6 +2805,10 @@ public class PlayerController extends Application {
             Label rightTime,
             HBox controlsWrapper,
             Label downloadLabel) {
+
+        if (crossfadeEngine != null) {
+            crossfadeEngine.cancelCrossfade(true);
+        }
 
         // Intentionally NOT removing VLC listener or setting vlcHandlersAttached to
         // false
@@ -2760,6 +2994,13 @@ public class PlayerController extends Application {
     }
 
     private void shutdownApp() {
+        if (crossfadeEngine != null) {
+            try {
+                crossfadeEngine.release();
+            } catch (Exception ignored) {
+            }
+        }
+
         AppLogger.log("[APP] Closing application");
         AppLogger.close();
 

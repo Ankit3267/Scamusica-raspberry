@@ -6,6 +6,7 @@
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/manager/SessionManager.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/model/Ad.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/model/AdAudio.java
+/windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/model/CrossfadeSettings.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/model/PlaylistTrack.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/model/VolumeSchedule.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/model/VolumeSettings.java
@@ -14,6 +15,7 @@
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/service/AdScheduler.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/service/AutoUpdaterService.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/service/ConnectivityMonitor.java
+/windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/service/CrossfadeEngine.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/service/CvlcAudioPlayer.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/service/DownloadManager.java
 /windows/sca-musica-player/Scamusica-raspberry-master/src/main/java/com/musicplayer/scamusica/service/HeartbeatService.java

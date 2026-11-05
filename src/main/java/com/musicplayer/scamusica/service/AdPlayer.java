@@ -24,7 +24,7 @@ public class AdPlayer {
         void onPlaybackError(Exception ex);
     }
 
-    private final CvlcAudioPlayer audioPlayer;
+    private volatile CvlcAudioPlayer audioPlayer;
     private final AdPlaybackListener listener;
 //    private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
@@ -46,6 +46,11 @@ public class AdPlayer {
     public AdPlayer(CvlcAudioPlayer audioPlayer, AdPlaybackListener listener) {
         this.audioPlayer = audioPlayer;
         this.listener = listener;
+    }
+
+    public void setAudioPlayer(CvlcAudioPlayer audioPlayer) {
+        this.audioPlayer = audioPlayer;
+        AppLogger.log("[AdPlayer] Audio player reference updated after crossfade.");
     }
 
     public void setAdVolumeSupplier(java.util.function.Supplier<Integer> adVolumeSupplier) {

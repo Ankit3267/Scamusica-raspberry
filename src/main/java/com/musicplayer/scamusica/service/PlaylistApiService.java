@@ -179,6 +179,37 @@ public class PlaylistApiService {
         }
     }
 
+    public com.musicplayer.scamusica.model.CrossfadeSettings fetchCrossfadeSettings() throws Exception {
+        try {
+            JsonObject root = fetchRootJson();
+            if (!root.has("data") || !root.get("data").isJsonObject()) {
+                return null;
+            }
+
+            JsonObject dataObj = root.getAsJsonObject("data");
+            if (!dataObj.has("crossfade") || !dataObj.get("crossfade").isJsonObject()) {
+                return OfflineCache.loadCrossfadeSettings();
+            }
+
+            Gson gson = new Gson();
+            com.musicplayer.scamusica.model.CrossfadeSettings s =
+                    gson.fromJson(dataObj.get("crossfade"),
+                            com.musicplayer.scamusica.model.CrossfadeSettings.class);
+            if (s != null) {
+                OfflineCache.saveCrossfadeSettings(s);
+                AppLogger.log("[PlaylistApiService] Crossfade settings fetched: " + s);
+            }
+            return s;
+        } catch (Exception e) {
+            AppLogger.log("[PlaylistApiService] fetchCrossfadeSettings failed: " + e.getMessage());
+            try {
+                com.musicplayer.scamusica.service.LogSyncService.getInstance().addErrorLog(
+                        "API Fetch Error", "fetchCrossfadeSettings - " + e.getMessage());
+            } catch (Exception logEx) {}
+            return OfflineCache.loadCrossfadeSettings();
+        }
+    }
+
     public List<PlaylistTrack> fetchTracksForGenre(String genreTitle) throws Exception {
         try {
             List<PlaylistTrack> result = new ArrayList<>();

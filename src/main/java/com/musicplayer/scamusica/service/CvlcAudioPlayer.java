@@ -338,6 +338,23 @@ public class CvlcAudioPlayer {
         return (int) Math.round(Math.sqrt(currentVolume / 256.0) * 100.0);
     }
 
+    /**
+     * Sets volume directly in VLC RC units (0-256) with no perceptual curve.
+     * Used by CrossfadeEngine for precise fade-step control.
+     */
+    public void setVolumeDirect(int vlcVol) {
+        vlcVol = Math.max(0, Math.min(256, vlcVol));
+        this.currentVolume = vlcVol;
+        setVolumeInternal(vlcVol);
+    }
+
+    /**
+     * Returns the current raw VLC RC volume (0-256).
+     */
+    public int getCurrentVlcVolume() {
+        return this.currentVolume;
+    }
+
     private void setVolumeInternal(int vlcVol) {
         sendCommand("volume " + vlcVol);
     }

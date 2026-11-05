@@ -1,11 +1,14 @@
 com/musicplayer/scamusica/service/InternetChecker.class
+com/musicplayer/scamusica/service/CrossfadeEngine.class
 com/musicplayer/scamusica/util/AppLogger.class
 com/musicplayer/scamusica/util/CryptoUtil.class
 com/musicplayer/scamusica/model/PlaylistTrack.class
+com/musicplayer/scamusica/controller/PlayerController$6.class
 com/musicplayer/scamusica/util/AppConfig.class
 com/musicplayer/scamusica/controller/PlayerController$3.class
 com/musicplayer/scamusica/model/VolumeSettings.class
 com/musicplayer/scamusica/service/NetworkMonitor.class
+com/musicplayer/scamusica/model/CrossfadeSettings.class
 com/musicplayer/scamusica/manager/SessionManager.class
 com/musicplayer/scamusica/service/InternetState.class
 com/musicplayer/scamusica/util/ApiClient.class
@@ -36,6 +39,7 @@ com/musicplayer/scamusica/util/PlaybackHistoryLogger.class
 com/musicplayer/scamusica/service/PlaylistApiService$1StyleQueue.class
 com/musicplayer/scamusica/util/OfflineCache$1.class
 com/musicplayer/scamusica/controller/CodeVerificationController.class
+com/musicplayer/scamusica/service/CrossfadeEngine$CrossfadeListener.class
 com/musicplayer/scamusica/service/CvlcAudioPlayer$State.class
 com/musicplayer/scamusica/service/AutoUpdaterService.class
 com/musicplayer/scamusica/controller/PlayerController$2.class

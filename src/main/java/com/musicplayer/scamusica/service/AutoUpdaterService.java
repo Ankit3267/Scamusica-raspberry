@@ -125,13 +125,22 @@ public class AutoUpdaterService {
     }
 
     private boolean isNewerVersion(String current, String latest) {
-        String[] currentParts = current.split("\\.");
-        String[] latestParts = latest.split("\\.");
+        if (current == null || latest == null) return false;
+        String cleanCurrent = current.trim().replaceAll("^[vV]", "");
+        String cleanLatest = latest.trim().replaceAll("^[vV]", "");
+        String[] currentParts = cleanCurrent.split("\\.");
+        String[] latestParts = cleanLatest.split("\\.");
         int length = Math.max(currentParts.length, latestParts.length);
         
         for (int i = 0; i < length; i++) {
-            int c = i < currentParts.length ? Integer.parseInt(currentParts[i]) : 0;
-            int l = i < latestParts.length ? Integer.parseInt(latestParts[i]) : 0;
+            int c = 0;
+            int l = 0;
+            try {
+                if (i < currentParts.length) c = Integer.parseInt(currentParts[i].trim());
+            } catch (NumberFormatException ignored) {}
+            try {
+                if (i < latestParts.length) l = Integer.parseInt(latestParts[i].trim());
+            } catch (NumberFormatException ignored) {}
             if (l > c) return true;
             if (c > l) return false;
         }

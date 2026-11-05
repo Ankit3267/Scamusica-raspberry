@@ -208,6 +208,34 @@ public class OfflineCache {
         }
     }
 
+    public static void saveCrossfadeSettings(com.musicplayer.scamusica.model.CrossfadeSettings s) {
+        try {
+            File file = new File(getCacheDir(), "crossfade_settings.json");
+            String json = GSON.toJson(s);
+            Files.write(file.toPath(), json.getBytes(StandardCharsets.UTF_8));
+            AppLogger.log("[OfflineCache] Crossfade settings saved.");
+        } catch (Exception e) {
+            AppLogger.log("[OfflineCache] Failed to save crossfade settings: " + e.getMessage());
+        }
+    }
+
+    public static com.musicplayer.scamusica.model.CrossfadeSettings loadCrossfadeSettings() {
+        try {
+            File file = new File(getCacheDir(), "crossfade_settings.json");
+            if (!file.exists()) {
+                return null;
+            }
+            String json = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            com.musicplayer.scamusica.model.CrossfadeSettings s =
+                    GSON.fromJson(json, com.musicplayer.scamusica.model.CrossfadeSettings.class);
+            AppLogger.log("[OfflineCache] Crossfade settings loaded.");
+            return s;
+        } catch (Exception e) {
+            AppLogger.log("[OfflineCache] Failed to load crossfade settings: " + e.getMessage());
+            return null;
+        }
+    }
+
     /**
      * Removes cached tracks and download sequence JSON files for a given sequence.
      */
