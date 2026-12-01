@@ -24,6 +24,7 @@ public class NetworkMonitor {
     private ScheduledExecutorService scheduler;
     private volatile boolean running = false;
 
+    // private static final String PING_URL = "https://apilive.scamusica.com/";
     private static final String PING_URL = "https://api.scamusica.com/";
     private static final int TIMEOUT_MS = 8000;
     private static final int CHECK_INTERVAL_SEC = 15;
