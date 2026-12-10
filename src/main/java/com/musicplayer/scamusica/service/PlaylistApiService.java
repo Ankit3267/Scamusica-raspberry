@@ -3,6 +3,7 @@ package com.musicplayer.scamusica.service;
 import com.google.gson.*;
 import com.musicplayer.scamusica.manager.SessionManager;
 import com.musicplayer.scamusica.model.Ad;
+import com.musicplayer.scamusica.model.PlaylistSequence;
 import com.musicplayer.scamusica.model.PlaylistTrack;
 import com.musicplayer.scamusica.util.ApiClient;
 import com.musicplayer.scamusica.util.AppLogger;
@@ -140,6 +141,60 @@ public class PlaylistApiService {
             List<String> cached = OfflineCache.loadPlaylistTitles();
             if (!cached.isEmpty()) {
                 AppLogger.log("[PlaylistApiService] Using cached titles: " + cached.size());
+                return cached;
+            }
+            throw e;
+        }
+    }
+
+    public List<PlaylistSequence> fetchPlaylistSequences() throws Exception {
+        try {
+            JsonObject root = fetchRootJson();
+            List<PlaylistSequence> result = new ArrayList<>();
+
+            if (!root.has("data") || root.get("data").isJsonNull() || !root.get("data").isJsonObject()) {
+                return result;
+            }
+
+            JsonObject dataObj = root.getAsJsonObject("data");
+
+            if (!dataObj.has("sequences") || !dataObj.get("sequences").isJsonArray()) {
+                return result;
+            }
+
+            JsonArray sequences = dataObj.getAsJsonArray("sequences");
+
+            for (JsonElement seqEl : sequences) {
+                if (!seqEl.isJsonObject()) continue;
+                JsonObject seqObj = seqEl.getAsJsonObject();
+                if (seqObj.has("title") && !seqObj.get("title").isJsonNull()) {
+                    String seqTitle = seqObj.get("title").getAsString();
+                    if (seqTitle != null && !seqTitle.trim().isEmpty()) {
+                        Integer seqId = seqObj.has("id") && !seqObj.get("id").isJsonNull()
+                                ? seqObj.get("id").getAsInt() : null;
+                        String startTime = seqObj.has("start_time") && !seqObj.get("start_time").isJsonNull()
+                                ? seqObj.get("start_time").getAsString() : null;
+                        String endTime = seqObj.has("end_time") && !seqObj.get("end_time").isJsonNull()
+                                ? seqObj.get("end_time").getAsString() : null;
+                        String scheduleType = seqObj.has("schedule_type") && !seqObj.get("schedule_type").isJsonNull()
+                                ? seqObj.get("schedule_type").getAsString()
+                                : ((startTime != null && endTime != null) ? "scheduled" : "normal");
+                        boolean isActiveNormal = seqObj.has("is_active_normal") && !seqObj.get("is_active_normal").isJsonNull()
+                                && seqObj.get("is_active_normal").getAsBoolean();
+
+                        result.add(new PlaylistSequence(seqId, seqTitle, startTime, endTime, scheduleType, isActiveNormal));
+                    }
+                }
+            }
+
+            OfflineCache.savePlaylistSequences(result);
+            return result;
+
+        } catch (Exception e) {
+            AppLogger.log("[PlaylistApiService] fetchPlaylistSequences failed, loading from cache: " + e.getMessage());
+            List<PlaylistSequence> cached = OfflineCache.loadPlaylistSequences();
+            if (!cached.isEmpty()) {
+                AppLogger.log("[PlaylistApiService] Using cached sequences: " + cached.size());
                 return cached;
             }
             throw e;
@@ -687,5 +742,52 @@ public class PlaylistApiService {
             AppLogger.log("[PlaylistApiService] fetchDefaultSequenceSongIds failed: " + e.getMessage());
         }
         return allIds;
+    }
+
+    public boolean activateNormalSequence(int sequenceId) {
+        try {
+            String token = SessionManager.loadToken();
+            if (token == null || token.trim().isEmpty() || SessionManager.isTokenExpired(token)) {
+                return false;
+            }
+
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Authorization", "Bearer " + token);
+            headers.put("Content-Type", "application/json");
+            headers.put("Accept", "application/json");
+
+            JsonObject body = new JsonObject();
+            body.addProperty("sequence_id", sequenceId);
+
+            String url = Utility.BASE_URL.get() + "/api/sequence/activate-normal";
+            String response = ApiClient.post(url, body.toString(), headers);
+            AppLogger.log("[PlaylistApiService] activateNormalSequence response: " + response);
+            return response != null && response.contains("\"success\":true");
+        } catch (Exception e) {
+            AppLogger.log("[PlaylistApiService] activateNormalSequence failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    public boolean deactivateNormalSequence() {
+        try {
+            String token = SessionManager.loadToken();
+            if (token == null || token.trim().isEmpty() || SessionManager.isTokenExpired(token)) {
+                return false;
+            }
+
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Authorization", "Bearer " + token);
+            headers.put("Content-Type", "application/json");
+            headers.put("Accept", "application/json");
+
+            String url = Utility.BASE_URL.get() + "/api/sequence/deactivate-normal";
+            String response = ApiClient.post(url, "{}", headers);
+            AppLogger.log("[PlaylistApiService] deactivateNormalSequence response: " + response);
+            return response != null && response.contains("\"success\":true");
+        } catch (Exception e) {
+            AppLogger.log("[PlaylistApiService] deactivateNormalSequence failed: " + e.getMessage());
+            return false;
+        }
     }
 }

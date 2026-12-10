@@ -150,6 +150,10 @@ public class CrossfadeEngine {
     // ── Crossfade Execution ───────────────────────────────────────────────────
 
     public synchronized void startCrossfade() {
+        startCrossfade(this.crossfadeDurationMs);
+    }
+
+    public synchronized void startCrossfade(int durationMs) {
         if (isCrossfading || !hasPreparedTrack()) return;
         isCrossfading = true;
 
@@ -185,7 +189,8 @@ public class CrossfadeEngine {
                 // 3. Run fade at 100ms ticks
                 if (fadeTask != null && !fadeTask.isDone()) fadeTask.cancel(true);
                 final int tickMs     = 100;
-                final int totalSteps = Math.max(1, crossfadeDurationMs / tickMs);
+                final int effectiveDurationMs = Math.max(500, durationMs);
+                final int totalSteps = Math.max(1, effectiveDurationMs / tickMs);
                 final AtomicInteger step = new AtomicInteger(0);
 
                 fadeTask = fadeExecutor.scheduleAtFixedRate(() -> {
