@@ -907,7 +907,7 @@ public class PlayerController extends Application {
     }
 
     private boolean isAdPlayingOrResuming() {
-        return adPlayer != null && (adPlayer.isPlayingAd() || adPlayer.isSongPausedForAds());
+        return adPlayer != null && adPlayer.isPlayingAd();
     }
 
     private void switchToSequenceWithFade(String nextSequence) {
