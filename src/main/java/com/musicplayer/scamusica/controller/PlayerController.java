@@ -1605,7 +1605,7 @@ public class PlayerController extends Application {
                 if (playingTrack != null) {
                     int newIndex = -1;
                     for (int i = 0; i < playQueue.size(); i++) {
-                        if (playQueue.get(i).getId() == playingTrack.getId()) {
+                        if (Objects.equals(playQueue.get(i).getId(), playingTrack.getId())) {
                             newIndex = i;
                             break;
                         }
@@ -1629,11 +1629,11 @@ public class PlayerController extends Application {
 
 
 
-                playQueue.removeIf(track -> track.getId() == id);
+                playQueue.removeIf(track -> Objects.equals(track.getId(), id));
 
                 deleteSongFile(id);
 
-                if (playingTrack != null && playingTrack.getId() == id) {
+                if (playingTrack != null && Objects.equals(playingTrack.getId(), id)) {
                     Platform.runLater(() -> {
                         try {
                             playNextTrack(null, null, null, null, null, null, null, null);
