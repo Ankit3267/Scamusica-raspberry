@@ -370,6 +370,10 @@ public class CvlcAudioPlayer {
         return "playing".equals(currentState);
     }
 
+    public boolean isRunning() {
+        return isRunning.get();
+    }
+
     public long getTime() {
         return currentTimeMs;
     }

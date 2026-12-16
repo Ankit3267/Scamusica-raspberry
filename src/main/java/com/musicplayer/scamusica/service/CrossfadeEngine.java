@@ -197,6 +197,22 @@ public class CrossfadeEngine {
                     try {
                         if (!isCrossfading) return;
                         int s = step.incrementAndGet();
+                        if (s >= 5 && !inPlayer.isRunning()) {
+                            AppLogger.log("[CrossfadeEngine] Incoming player exited prematurely at step " + s + ", aborting crossfade");
+                            if (fadeTask != null) { fadeTask.cancel(false); fadeTask = null; }
+                            isCrossfading = false;
+                            if (outgoing.isRunning()) {
+                                outgoing.setVolumeDirect(targetVlcVol);
+                            }
+                            if (incomingTmp != null && incomingTmp.exists()) {
+                                try { incomingTmp.delete(); } catch (Exception ignored) {}
+                            }
+                            if (listener != null) {
+                                Platform.runLater(() -> listener.onCrossfadeFailed(
+                                        new RuntimeException("Incoming player exited prematurely during crossfade")));
+                            }
+                            return;
+                        }
                         if (s >= totalSteps) {
                             completeCrossfade(outgoing, inPlayer, incoming, incomingTmp, outgoingTmp);
                             return;
@@ -228,6 +244,21 @@ public class CrossfadeEngine {
                                                 File            outgoingTmp) {
         if (fadeTask != null) { fadeTask.cancel(false); fadeTask = null; }
         if (!isCrossfading) return;
+        if (!inPlayer.isRunning()) {
+            AppLogger.log("[CrossfadeEngine] Incoming player is not running at completion, aborting swap");
+            isCrossfading = false;
+            if (outgoing.isRunning()) {
+                outgoing.setVolumeDirect(targetVlcVol);
+            }
+            if (incomingTmp != null && incomingTmp.exists()) {
+                try { incomingTmp.delete(); } catch (Exception ignored) {}
+            }
+            if (listener != null) {
+                Platform.runLater(() -> listener.onCrossfadeFailed(
+                        new RuntimeException("Incoming player not running at crossfade completion")));
+            }
+            return;
+        }
         try {
             outgoing.setVolumeDirect(0);
             inPlayer.setVolumeDirect(targetVlcVol);
