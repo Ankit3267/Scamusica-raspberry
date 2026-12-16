@@ -323,7 +323,7 @@ public class PlaylistApiService {
 
                         albumImg = styleObj.get("album_img").getAsString();
 
-                        AppLogger.log("[TRACK] Style album_img = " + albumImg);
+                        // AppLogger.log("[TRACK] Style album_img = " + albumImg);
                     }
 
                     if (!styleObj.has("songs") || !styleObj.get("songs").isJsonArray())
@@ -516,6 +516,57 @@ public class PlaylistApiService {
             AppLogger.log("[PlaylistApiService] Using cached sequence: " + cached.size() + " items");
             return cached;
         }
+    }
+
+    /**
+     * Builds a deterministic structural signature for a sequence (ordered style slots +
+     * sorted song IDs per style) so syncWithServer() only rebuilds playQueue when the
+     * sequence composition actually changes, ignoring random shuffle order.
+     */
+    public String fetchSequenceSignature(String genreTitle) {
+        if (genreTitle == null) return null;
+        try {
+            JsonObject root = fetchRootJson();
+            if (!root.has("data") || root.get("data").isJsonNull() || !root.get("data").isJsonObject()) {
+                return null;
+            }
+            JsonObject dataObj = root.getAsJsonObject("data");
+            if (!dataObj.has("sequences") || !dataObj.get("sequences").isJsonArray()) {
+                return null;
+            }
+            for (JsonElement seqEl : dataObj.getAsJsonArray("sequences")) {
+                if (!seqEl.isJsonObject()) continue;
+                JsonObject seqObj = seqEl.getAsJsonObject();
+                if (!seqObj.has("title") || seqObj.get("title").isJsonNull()) continue;
+                if (!genreTitle.equals(seqObj.get("title").getAsString())) continue;
+                if (!seqObj.has("styles") || !seqObj.get("styles").isJsonArray()) return "";
+
+                StringBuilder sb = new StringBuilder();
+                for (JsonElement styleEl : seqObj.getAsJsonArray("styles")) {
+                    if (!styleEl.isJsonObject()) continue;
+                    JsonObject styleObj = styleEl.getAsJsonObject();
+                    String styleId = styleObj.has("id") && !styleObj.get("id").isJsonNull()
+                            ? styleObj.get("id").getAsString()
+                            : (styleObj.has("title") && !styleObj.get("title").isJsonNull()
+                                ? styleObj.get("title").getAsString() : "");
+                    List<Integer> ids = new ArrayList<>();
+                    if (styleObj.has("songs") && styleObj.get("songs").isJsonArray()) {
+                        for (JsonElement songEl : styleObj.getAsJsonArray("songs")) {
+                            if (songEl.isJsonObject() && songEl.getAsJsonObject().has("id")
+                                    && !songEl.getAsJsonObject().get("id").isJsonNull()) {
+                                ids.add(songEl.getAsJsonObject().get("id").getAsInt());
+                            }
+                        }
+                    }
+                    Collections.sort(ids);
+                    sb.append(styleId).append(':').append(ids).append('|');
+                }
+                return sb.toString();
+            }
+        } catch (Exception e) {
+            AppLogger.log("[PlaylistApiService] fetchSequenceSignature failed: " + e.getMessage());
+        }
+        return null;
     }
 
     private PlaylistTrack parseSongToTrack(JsonObject songObj,

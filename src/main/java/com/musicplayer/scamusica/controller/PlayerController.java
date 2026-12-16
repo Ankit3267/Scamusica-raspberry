@@ -170,6 +170,7 @@ public class PlayerController extends Application {
             });
     private volatile boolean running = true;
     private List<Integer> lastServerIds = new ArrayList<>();
+    private volatile String lastSequenceSignature = null;
     private List<Integer> currentDownloadSequence = new ArrayList<>();
     private java.util.Map<Integer, String> idToStyleMap = new java.util.HashMap<>();
     private List<PlaylistSequence> currentSequences = new ArrayList<>();
@@ -934,10 +935,13 @@ public class PlayerController extends Application {
             try {
                 List<PlaylistTrack> fetchedTracks = null;
                 List<Integer> downloadSeq = null;
+                String seqSig = null;
                 try {
                     fetchedTracks = apiService.fetchTracksForGenre(nextSequence);
                     downloadSeq = apiService.fetchDownloadSequenceForGenre(nextSequence);
+                    seqSig = apiService.fetchSequenceSignature(nextSequence);
                 } catch (Exception ignored) {}
+                final String finalSeqSig = seqSig;
 
                 if (!wasPlaying || crossfadeEngine == null || fetchedTracks == null || fetchedTracks.isEmpty()) {
                     Platform.runLater(() -> {
@@ -1029,6 +1033,7 @@ public class PlayerController extends Application {
                             currentTrackIndex = -1; // onCrossfadeStarted increments to 0
                         }
                         lastServerIds.clear();
+                        lastSequenceSignature = finalSeqSig;
                         currentDownloadSequence = new ArrayList<>(finalDownloadSeq);
 
                         idToStyleMap.clear();
@@ -1354,6 +1359,7 @@ public class PlayerController extends Application {
                                 stopPlayback(globalProgressSlider, globalLeftTime, globalRightTime, globalControlsWrapper, globalDownloadLabel);
                                 playQueue.clear();
                                 lastServerIds.clear();
+                                lastSequenceSignature = null;
                                 playlistMaster.clear();
                                 playlistViewItems.clear();
                                 currentPlaylistName = null;
@@ -1499,12 +1505,26 @@ public class PlayerController extends Application {
                     .map(PlaylistTrack::getId)
                     .collect(Collectors.toList());
 
-            if (serverIds.equals(lastServerIds)) {
-                AppLogger.log("[SYNC] No changes detected");
-                return; // no change
-            }
+            String serverSig = apiService.fetchSequenceSignature(currentPlaylistName);
+            List<Integer> sortedUniqueServerIds = serverIds.stream()
+                    .distinct()
+                    .sorted()
+                    .collect(Collectors.toList());
 
-            lastServerIds = new ArrayList<>(serverIds);
+            if (serverSig != null) {
+                if (serverSig.equals(lastSequenceSignature)) {
+                    AppLogger.log("[SYNC] No changes detected");
+                    return; // no change
+                }
+                lastSequenceSignature = serverSig;
+                lastServerIds = sortedUniqueServerIds;
+            } else {
+                if (sortedUniqueServerIds.equals(lastServerIds)) {
+                    AppLogger.log("[SYNC] No changes detected");
+                    return; // no change
+                }
+                lastServerIds = sortedUniqueServerIds;
+            }
 
             List<Integer> localIds;
             synchronized (playQueue) {
@@ -1578,23 +1598,15 @@ public class PlayerController extends Application {
                     playingTrack = playQueue.get(currentTrackIndex);
                 }
 
-                // ✅ FETCH NEW DOWNLOAD SEQUENCE SO NEW SONGS ARE INCLUDED
-                try {
-                    List<Integer> newSeq = apiService.fetchDownloadSequenceForGenre(currentPlaylistName);
-                    if (newSeq != null && !newSeq.isEmpty()) {
-                        currentDownloadSequence = new ArrayList<>(newSeq);
-                        
-                        // Update UI counters using unique count so UI doesn't inflate
-                        final int total = new java.util.HashSet<>(currentDownloadSequence).size();
-                        Platform.runLater(() -> {
-                            currentGenreTotalFiles = total;
-                            if (globalDownloadLabel != null) {
-                                updateGenreDownloadLabel(globalDownloadLabel);
-                            }
-                        });
-                    }
-                } catch (Exception e) {
-                    AppLogger.log("[SYNC] Failed to fetch updated download sequence: " + e.getMessage());
+                // ✅ UPDATE UI COUNTERS USING ALREADY-FETCHED DOWNLOAD SEQUENCE
+                if (currentDownloadSequence != null && !currentDownloadSequence.isEmpty()) {
+                    final int total = new java.util.HashSet<>(currentDownloadSequence).size();
+                    Platform.runLater(() -> {
+                        currentGenreTotalFiles = total;
+                        if (globalDownloadLabel != null) {
+                            updateGenreDownloadLabel(globalDownloadLabel);
+                        }
+                    });
                 }
 
                 // ✅ REBUILD play queue to perfectly match the new sequence
@@ -2229,6 +2241,7 @@ public class PlayerController extends Application {
 
         playQueue.clear();
         lastServerIds.clear();
+        lastSequenceSignature = null;
         currentTrackIndex = 0;
         isFirstTrackStarted = false;
 
@@ -2240,6 +2253,14 @@ public class PlayerController extends Application {
                     // ✅ STEP 1: Fetch both tracks AND download sequence
                     List<PlaylistTrack> fetchedTracks = playlistApiService.fetchTracksForGenre(playlistName);
                     List<Integer> downloadSeq = playlistApiService.fetchDownloadSequenceForGenre(playlistName);
+                    lastSequenceSignature = playlistApiService.fetchSequenceSignature(playlistName);
+                    if (fetchedTracks != null) {
+                        lastServerIds = fetchedTracks.stream()
+                                .map(PlaylistTrack::getId)
+                                .distinct()
+                                .sorted()
+                                .collect(Collectors.toList());
+                    }
 
                     if (downloadSeq == null)
                         downloadSeq = new ArrayList<>();

@@ -96,7 +96,9 @@ public class SessionManager {
             }
 
             String token = EncryptionUtil.decrypt(encryptedToken);
-            AppLogger.log("[SessionManager] Token loaded, expired=" + isTokenExpired(token));
+            if (isTokenExpired(token)) {
+                AppLogger.log("[SessionManager] Token loaded, expired=true");
+            }
             return token;
 
         } catch (Exception e) {
